@@ -1,17 +1,9 @@
 # Laravel Dynamic Content
 
-**Users**, **Collections** (with fields and entries) and **Media** sections for the Laravel **Vue starter kit**
-dashboard (Inertia 3, Fortify, shadcn-vue, Wayfinder).
+**Users**, **Collections** (with fields and entries) and **Media** sections for the Laravel **Vue and React starter kit**
+dashboard (Inertia 3, Fortify, shadcn-vue or shadcn/ui, Wayfinder).
 
-## Database layout
-
-| Table                              | Purpose                                                                                                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `collections`                      | `id`, `name`, `handle`, timestamps                                                                                                                           |
-| `collection_fields`                | `id`, `collection_id`, `name`, `handle`, `instructions`, `type`, `settings` (json), `multiple`, `options` (json), `default`, `validation` (json), timestamps |
-| `entries_{collection_id}`          | `id`, timestamps, plus **one column per single-value field** (column name = field handle)                                                                    |
-| `entries_{collection_id}_multiple` | `id`, `collection_id`, `entry_id`, `handle`, `value`: one row per value of a multiple field                                                                  |
-| `media`                            | `id`, `alt`, `directory`, `public` (bool, default true), `path`, timestamps: one row per uploaded file                                                       |
+## Database                                                       |
 
 The entry tables are created when a collection is created and dropped when it is deleted.
 The `SchemaManager` keeps them in sync with field changes:
@@ -19,37 +11,18 @@ The `SchemaManager` keeps them in sync with field changes:
 - adding a single field adds a column; a multiple field adds nothing (values go in `_multiple`)
 - renaming a handle renames the column, or updates `handle` in `_multiple`
 - changing the type changes the column type
-- **`multiple` is fixed when a field is created**: the dashboard shows it read-only on edit, the
-  request ignores changes, and the model layer throws if you try. A multiple field can only switch to
-  types that support multiple values.
+- after creating a field `multiple` attribute can not be changed
 - deleting a field drops the column, or deletes its rows from `_multiple`
-
-### Other packages cannot change the tables
-
-Only the dashboard and your app's own code (including seeders, commands and Tinker) can change entry tables
-through this package. When another Composer package creates or deletes a collection or field, changes a field's
-handle or type, or calls `SchemaManager`, a `SchemaChangeDenied` exception is thrown before anything is written.
-Field types defined in other packages are refused too, because they define table columns; to use one anyway,
-extend it with a class in your app and register that.
-
-This covers the API of this package only. PHP cannot isolate packages from each other, so any installed package
-can still use Laravel's `Schema` and `DB` directly or deliberately work around the check. Reading and writing
-entries is not restricted.
 
 ## Installation
 
-To install from a local folder, add it as a path repository to the app's `composer.json`:
-
-```json
-"repositories": [
-    { "type": "path", "url": "../laravel-dynamic-content", "options": { "symlink": true } }
-]
-```
-
 ```bash
-composer require kaleksandar/laravel-dynamic-content:@dev
-php artisan dynamic-content:install   # publishes config + Vue pages/components
+composer require kaleksandar/laravel-dynamic-content
+php artisan dynamic-content:install   # publishes config + Vue/React pages/components
 ```
+
+The installer detects Vue or React from the app's `package.json`. If the app uses both, choose one with
+`--kit=vue` or `--kit=react`.
 
 Add the trait to the user model:
 
@@ -63,19 +36,18 @@ class User extends Authenticatable
 ```
 
 ```bash
-php artisan migrate                   # the oldest user becomes the first admin
-php artisan storage:link              # public media files are linked from public/storage
+php artisan migrate
+php artisan storage:link
 ```
 
-The Vue files are copied to `resources/js` of the app, because they use its components and Wayfinder routes.
-PHP changes in this package apply immediately; after changing `stubs/js`, publish again with
-`php artisan dynamic-content:install --force`. This also overwrites the app's `config/dynamic-content.php`; to
-update only the Vue files run `php artisan vendor:publish --tag=dynamic-content-views --force`.
+### Sidebar
 
-Then add the sidebar group to `resources/js/components/AppSidebar.vue`. It shows a collapsible
+Add the sidebar group to the sidebar of the starter kit. It shows a collapsible
 "Collections" item with one child link per collection (to its entries), followed by a "Media" link. The
 collections come from the shared Inertia prop `dynamicContent.collections`. Links to pages the user may not open
-are hidden, based on `dynamicContent.can`:
+are hidden, based on `dynamicContent.can`.
+
+**Vue**, in `resources/js/components/AppSidebar.vue`:
 
 ```vue
 import NavCollections from '@/components/dynamic-content/NavCollections.vue';
@@ -84,8 +56,20 @@ import NavCollections from '@/components/dynamic-content/NavCollections.vue';
 <NavCollections />
 ```
 
+**React**, in `resources/js/components/app-sidebar.tsx`:
+
+```tsx
+import { NavCollections } from '@/components/dynamic-content/nav-collections';
+
+// ...
+<NavMain items={mainNavItems} />
+<NavCollections />
+```
+
 For the Users section, add `is_admin: boolean` to the `User` type in `resources/js/types/auth.ts` and a link for
-admins to `mainNavItems` (as a `computed`):
+admins to `mainNavItems` in the same sidebar file.
+
+**Vue**, with `mainNavItems` as a `computed`:
 
 ```ts
 import { index as usersIndex } from '@/routes/users';
@@ -94,6 +78,41 @@ import { index as usersIndex } from '@/routes/users';
     ? [{ title: 'Users', href: usersIndex(), icon: Users }]
     : []),
 ```
+
+**React**, with `mainNavItems` moved inside the `AppSidebar` component, because it needs `usePage()`:
+
+```tsx
+import { Link, usePage } from '@inertiajs/react';
+import { LayoutGrid, Users } from 'lucide-react';
+import { index as usersIndex } from '@/routes/users';
+
+export function AppSidebar() {
+    const { auth } = usePage().props;
+
+    const mainNavItems: NavItem[] = [
+        { title: 'Dashboard', href: dashboard(), icon: LayoutGrid },
+        ...(auth.user.is_admin
+            ? [{ title: 'Users', href: usersIndex(), icon: Users }]
+            : []),
+    ];
+
+    // ...
+}
+```
+
+Then run `npm run dev` or `npm run build`.
+
+### Updating the frontend files
+
+The pages and components are copied to `resources/js` of the app. To replace them with the versions of an updated
+package, publish them again. This overwrites your changes to them:
+
+```bash
+php artisan vendor:publish --tag=dynamic-content-vue --force     # Vue
+php artisan vendor:publish --tag=dynamic-content-react --force   # React
+```
+
+### Pages
 
 The dashboard lives at `/content/collections` (prefix and middleware are set in `config/dynamic-content.php`).
 
@@ -195,117 +214,45 @@ class BooleanField extends FieldType
 }
 ```
 
-Read a setting with `$field->setting('style')` (falls back to the declared default) or, in Vue,
-`field.settings?.style`. Unknown keys are dropped when the field is saved.
+Read a setting with `$field->setting('style')` (falls back to the declared default) or, in a Vue or
+React input, `field.settings?.style`. Unknown keys are dropped when the field is saved.
 
 2. Register it in `config/dynamic-content.php` under `field_types`, or from a service provider of your app:
    `app(FieldTypeRegistry::class)->register(BooleanField::class);`
-3. Add a Vue input in `resources/js/components/dynamic-content/fields/` and register it in `fields/index.ts`:
+3. Add a Vue or React input in `resources/js/components/dynamic-content/fields/` and register it in `fields/index.ts`:
 
 ```ts
 boolean: { component: BooleanInput },
 ```
 
-Input components receive `field`, `id`, `invalid` and use `v-model`. Set `handlesMultiple: true` if the
-component edits the whole array of a multiple field itself; otherwise the form renders one input per value.
+Input components receive `field`, `id` and `invalid`. Vue inputs use `v-model`; React inputs receive `value` and
+`onChange`, typed by `FieldInputProps`:
 
-## Entries table
+```tsx
+// fields/boolean-input.tsx
+import type { FieldInputProps } from './types';
+import { Checkbox } from '@/components/ui/checkbox';
 
-- **Search** (`?search=`) matches any field value (contains, case-insensitive); for select fields the
-  option labels match too, for links the names of the linked items. `?field=handle` limits the search to one field.
-- **Sort** (`?sort=handle&direction=asc|desc`) by `id`, `created_at`, `updated_at` or any field. Default is
-  `id` ascending. Text sorts case-insensitively, `string` fields with the `number` input sort numerically,
-  and multiple fields sort by their smallest value. Field types can change this by overriding
-  `FieldType::sortExpression()`.
-- **Columns**: the "Columns" menu chooses which fields are shown. The choice is saved per collection in
-  the browser's `localStorage` (`dynamic-content:entries-columns:{collection_id}`). Fields added later are
-  shown automatically; "Reset to default" shows the first four fields again.
+export default function BooleanInput({ value, onChange, id, invalid }: FieldInputProps) {
+    return (
+        <Checkbox
+            id={id}
+            checked={!!value}
+            aria-invalid={invalid || undefined}
+            onCheckedChange={(checked) => onChange(checked === true)}
+        />
+    );
+}
+```
 
-## Validation
-
-`validation` holds Laravel rules (`required`, `max:255`, …), picked in the UI from a searchable list of every
-Laravel string rule (`DynamicContent\Support\ValidationRules`). Rules that take parameters get an input for
-them; typing `max:255` in the search box adds the rule with its parameters. They are applied to the
-field value; for multiple fields they apply to the array (e.g. `max:3` = at most 3 values) and the type's own
-rules (email, url, allowed options, …) are applied to each item. Unknown rules, missing required parameters
-and duplicates are rejected when the field is saved.
+Set `handlesMultiple: true` in `fields/index.ts` if the component edits the whole array of a multiple field itself; otherwise the form renders one input per value.
 
 ## Media
-
-The **Media** page (`/content/media`, admins only) lists uploaded files by folder. You can:
-
-- **upload** one or more files (button, or drop files anywhere on the page) into the open folder, as
-  public or private
-- **create folders**: "New folder" opens an empty folder; it is saved with its first file. Folder names are
-  slugged (`Products / Shoes` → `products/shoes`)
-- **edit** a file: alt text, folder (moves the file) and visibility (moves it to the other disk); copy its URL
-  or download it
-- **crop** jpg, png and webp images with a free or fixed ratio, replacing the file or saving a copy. The
-  cropping happens in the browser (canvas), so the server needs no GD or Imagick
-- **delete** a file: the file is removed and every entry value that used it is cleared
-- **search** file names and alt text across all folders
 
 Files are stored under `media/{directory}/` on the public disk (`public = true`, direct URL) or the
 private disk (served only to signed-in users by `dynamic-content.media.file`). Disks, the root folder,
 the maximum size and blocked extensions (php, html, js, executables, …) are set under `media` in
 `config/dynamic-content.php`. File names are slugged and made unique (`photo.png`, `photo-1.png`, …).
-
-### Media field
-
-The `media` field type stores a media id (an integer column, or one row per id in `_multiple` for
-multiple fields). In the entry form it opens a picker to browse folders, search and (with the `manage-media`
-gate) upload. Settings:
-
-- **Allowed files**: images only (default) or any file
-- **Upload folder**: folder the picker opens and uploads to, e.g. `products/photos`
-
-Searching entries matches media file names and alt text; sorting a media column sorts by file path.
-
-```php
-use DynamicContent\Models\Media;
-
-$cover = Media::find($entry->cover);            // single media field
-$gallery = Media::findMany($entry->value('gallery')); // multiple media field
-
-$cover?->url;   // public URL (or the dashboard file route for private files)
-$cover?->alt;
-$cover?->is_image;
-```
-
-## Links
-
-Three field types link to other records. All can hold one or multiple values:
-
-| Type          | Links to                  | Stores                                |
-| ------------- | ------------------------- | ------------------------------------- |
-| `collections` | collections               | the collection id, e.g. `3`           |
-| `entries`     | entries of any collection | `collection_id:entry_id`, e.g. `3:12` |
-| `users`       | users of your app         | the user id, e.g. `7`                 |
-
-The dashboard shows the name of a collection or user, or `#id` when it is empty. An entry is shown by its `name` field, or its `title` field when
-the name is missing or empty, or `#id` when both are. Only single-value fields count, and media and link
-fields are skipped. Links can be searched and sorted by those labels.
-
-An `entries` field has a **Collections** setting that limits which collections its entries can come from.
-With none selected, entries of every collection can be linked. Links outside the selected collections are
-rejected when an entry is saved.
-
-Users come from the model in `auth.providers.users.model`, which needs an integer `id` and a `name`. Everyone
-who can edit entries can see the names of all users in the picker, but not their emails.
-
-Deleting a collection, an entry or a user (through its model) clears every link to it, and a deleted collection is removed from that
-setting.
-
-```php
-use App\Models\User;
-use DynamicContent\Models\Collection;
-use DynamicContent\Support\LinkManager;
-
-$section = Collection::find($entry->section);                    // single collections field
-$author = User::find($entry->author);                            // single users field
-$post = app(LinkManager::class)->findEntry($entry->post);        // single entries field
-$posts = array_map(app(LinkManager::class)->findEntry(...), $entry->value('posts')); // multiple
-```
 
 ## Building the website
 
@@ -432,16 +379,14 @@ $reviews->create($reviews->validate([...$request->only('title', 'text'), 'author
 - The endpoints use the session, so they work for pages of the same app. For other clients, change
   `api.middleware`, for example to `['api', 'auth:sanctum']` with Laravel Sanctum installed
 
-Raw queries are available through `$collection->entries()` (an Eloquent builder on `entries_{id}`).
-
 ## Languages
 
-All texts are in language files. English is included.
+All texts are in language files.
 
 | Part                                                     | File                                               |
 | -------------------------------------------------------- | -------------------------------------------------- |
 | Backend: messages, validation errors, field types, email | `lang/en/*.php` in this package                    |
-| Frontend: the Vue pages and components                   | `components/dynamic-content/lang/en.ts` in the app |
+| Frontend: the Vue or React pages and components          | `resources/js/components/dynamic-content/lang/en.ts` in the app |
 
 **Backend.** Publish the files to change them in `lang/vendor/dynamic-content/en`:
 
@@ -455,9 +400,12 @@ missing come from the app's `fallback_locale`, so keep that on `en`. In code: `_
 **Frontend.** Copy `lang/en.ts`, translate it and add it to `languages` in `i18n.ts`. TypeScript reports missing
 texts. The language is that of `<html lang>`, which the starter kit sets to the app's locale.
 
+**Vue:**
+
 ```vue
 <script setup lang="ts">
-import { t, Trans } from '@/components/dynamic-content/i18n';
+import { t } from '@/components/dynamic-content/i18n';
+import { Trans } from '@/components/dynamic-content/Trans';
 </script>
 
 <template>
@@ -470,7 +418,21 @@ import { t, Trans } from '@/components/dynamic-content/i18n';
 </template>
 ```
 
-Publishing the Vue files again with `--force` overwrites changes to `en.ts` and `i18n.ts`. Names and content that
+**React:**
+
+```tsx
+import { t } from '@/components/dynamic-content/i18n';
+import { Trans } from '@/components/dynamic-content/trans';
+
+<>
+    {t('common.editNamed', { name: user.name })}
+    {t('entries.count', { count: 3 })}
+    {/* With an element inside the sentence */}
+    <Trans message="entries.addFieldsFirst" values={{ fields: <a href="/fields">fields</a> }} />
+</>
+```
+
+Publishing the frontend files again with `--force` overwrites changes to `en.ts` and `i18n.ts`. Names and content that
 people enter are not translated, and neither are the artisan commands.
 
 ## Tests
