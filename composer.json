@@ -1,0 +1,55 @@
+{
+    "name": "kaleksandar/laravel-dynamic-content",
+    "description": "Users, collections and media sections for the dashboards of the Laravel Vue and React starter kits.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "composer-runtime-api": "^2.2",
+        "illuminate/support": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "inertiajs/inertia-laravel": "^3.0",
+        "laravel/fortify": "^1.45"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.4",
+        "pestphp/pest-plugin-laravel": "^5.0"
+    },
+    "authors": [
+        {
+            "name": "Aleksandar Kazandjiski",
+            "email": "k.aleksandar.mk@gmail.com"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "DynamicContent\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "DynamicContent\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": "pint",
+        "test": "pest"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DynamicContent\\DynamicContentServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
